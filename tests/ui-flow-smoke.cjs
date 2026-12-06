@@ -41,6 +41,46 @@ const {chromium}=playwright;
    assert.ok(box.x>=0&&box.x+box.width<=width+1&&box.y>=0&&box.y+box.height<=845);
    await page.keyboard.press('Escape');
    await page.locator('#viewCatat').waitFor({state:'hidden'});
+   await page.evaluate(()=>{
+    currentProfileId='B';transactionDataConfirmed=true;
+    globalStartDate='2026-12-01';globalEndDate='2026-12-31';
+    transactions=[
+     {id:'one',type:'expense',amount:25000,date:'6 Des 2026',category:'Makan',wallet:'Tunai',note:'Makan siang'},
+     {id:'two',type:'income',amount:100000,date:'5 Des 2026',category:'Gaji',wallet:'Tunai',note:''},
+     {id:'old',type:'expense',amount:15000,date:'5 Nov 2026',category:'Makan',wallet:'Tunai',note:'Bulan lalu'},
+     {id:'loan',type:'loan',loanKind:'payable',loanPhase:'principal',amount:50000,paid:0,date:'5 Des 2026',walletDelta:50000},
+    ];
+    const records=new Map(transactions.map(t=>[t.id,t]));
+    const collection={doc:id=>({id,collection:()=>collection}),orderBy:()=>collection,limit:()=>collection,get:async()=>({docs:[],forEach(){}})};
+    db.collection=()=>collection;
+    db.runTransaction=async callback=>{const removed=[];const result=await callback({get:async ref=>({exists:records.has(ref.id),data:()=>records.get(ref.id)}),delete:ref=>removed.push(ref.id)});removed.forEach(id=>records.delete(id));return result;};
+    openRiwayatModal('transaksi');
+   });
+   await page.locator('#riwayatTrxSelectBtn').click();
+   await page.locator('#riwayatTrxSelectAll').check();
+   assert.equal(await page.locator('#riwayatTrxSelectedCount').textContent(),'2 dipilih');
+   await page.locator('#riwayatTrxSelectHistory').click();
+   assert.match(await page.locator('#riwayatTrxSelectedCount').textContent(),/3 dipilih.*1 di luar filter/);
+   await page.locator('#riwayatTrxDeleteSelected').click();
+   assert.match(await page.locator('#confirmMsgText').textContent(),/3 transaksi.*1 transaksi di luar filter/);
+   await page.evaluate(()=>closeConfirmModal());
+   assert.equal(await page.evaluate(()=>transactions.length),4);
+   await page.locator('#riwayatTrxSearch').fill('Makan');
+   assert.equal(await page.locator('#riwayatTrxSelectedCount').textContent(),'0 dipilih');
+   await page.locator('#riwayatTrxList input[type=checkbox]').check();
+   if(width===390)await page.screenshot({path:path.join(process.env.TEMP,'myfinance-history-selection.png')});
+   await page.locator('#riwayatTrxDeleteSelected').click();
+   await page.locator('#confirmBtnOk').click();
+   await page.waitForFunction(()=>!deletingSelectedTrx);
+   assert.deepEqual(await page.evaluate(()=>transactions.map(t=>t.id)),['two','old','loan']);
+   await page.locator('#riwayatTrxSelectBtn').click();
+   await page.locator('#riwayatTrxSelectHistory').click();
+   await page.locator('#riwayatTrxDeleteSelected').click();
+   await page.locator('#confirmBtnOk').click();
+   await page.waitForFunction(()=>!deletingSelectedTrx);
+   assert.deepEqual(await page.evaluate(()=>transactions.map(t=>t.id)),['loan']);
+   assert.equal(await page.locator('#riwayatTrxSelectBtn').isDisabled(),true);
+   await page.evaluate(()=>closeRiwayatModal('trx'));
    await page.evaluate(()=>toggleAiModal());
    await page.waitForTimeout(50);
    await page.evaluate(()=>performAiClose());

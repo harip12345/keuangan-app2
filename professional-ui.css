@@ -96,6 +96,21 @@ body.dark-mode .profile-menu-divider{background:#344158}body.dark-mode .communit
 #viewLaporan .report-row-main{background:#f5f4ff;color:#35328c}
 #viewLaporan .total-highlight{background:linear-gradient(120deg,#293777,#5148cc);border-radius:12px;color:#fff}
 .riwayat-modal-overlay{background:#111c39a8;backdrop-filter:blur(5px)}
+.riwayat-select-btn,.riwayat-delete-selected{min-height:40px;padding:8px 11px;border:1px solid var(--border);border-radius:9px;background:var(--card-bg);color:var(--primary);font:600 12px 'Inter',sans-serif;cursor:pointer}
+.riwayat-selection{padding:0 16px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;color:var(--text-main);font-size:12px}
+.riwayat-selection[hidden]{display:none}
+.riwayat-select-all{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+.riwayat-select-all input,#riwayatTrxList input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--primary);flex:none;cursor:pointer}
+.riwayat-selection-summary{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-basis:100%;min-width:0}
+.riwayat-selection-summary>span{overflow-wrap:anywhere}
+.riwayat-delete-selected{background:var(--expense);border-color:var(--expense);color:#fff;flex-shrink:0}
+.riwayat-selection button:disabled,.riwayat-select-btn:disabled{opacity:.5;cursor:not-allowed}
+#riwayatTrxList .transaction-item.is-selected{border-color:var(--primary);background:var(--primary-light)}
+#riwayatTrxList .transaction-info{flex:1}
+#riwayatTrxList .transaction-item:has(input[type=checkbox]){cursor:pointer;gap:12px}
+#riwayatTrxSelectBtn:focus-visible,.riwayat-selection :focus-visible,#riwayatTrxList :focus-visible{outline:3px solid var(--primary);outline-offset:3px}
+body.dark-mode #riwayatTrxList .transaction-item.is-selected{background:#29264d}
+@media(max-width:420px){#riwayatTrxOverlay .riwayat-modal-header{flex-wrap:wrap;gap:8px}#riwayatTrxList .transaction-item:has(input[type=checkbox]){flex-wrap:wrap}#riwayatTrxList .transaction-item:has(input[type=checkbox]) .transaction-amount{margin-left:auto;padding-left:32px}.riwayat-selection .riwayat-select-all{flex-basis:100%}}
 .riwayat-modal{background:#f7f8fc;border-radius:23px 23px 0 0}
 .riwayat-modal-header{background:#fff;border-color:#e8ecf4;padding:13px 18px}
 .riwayat-modal-title{display:flex;align-items:center;gap:9px;color:#22314f;font:800 16px 'Poppins',sans-serif;letter-spacing:-.03em}

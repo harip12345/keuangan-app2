@@ -1839,24 +1839,30 @@
                 <div class="riwayat-modal-header">
                     <div class="riwayat-modal-title"><svg class="ui-icon" aria-hidden="true"><use href="/app-icons.svg#file"/></svg> Riwayat transaksi</div>
                     <div style="display:flex; align-items:center; gap:8px;">
+                        <button id="riwayatTrxSelectBtn" type="button" class="riwayat-select-btn" onclick="toggleTrxSelection()" aria-pressed="false">Pilih</button>
                         <button id="riwayatTrxUndoBtn" class="btn-undo-perm" onclick="undoLastDelete()" disabled title="Tidak ada yang bisa dikembalikan"><svg class="ui-icon" aria-hidden="true"><use href="/app-icons.svg#refresh"/></svg> Undo<span class="undo-count"></span></button>
                         <button class="btn-close" onclick="closeRiwayatModal('trx')">&times;</button>
                     </div>
                 </div>
                 <div class="riwayat-sticky-top">
                     <div class="riwayat-filter-bar">
-                        <select class="riwayat-filter-select" id="riwayatTrxType" onchange="renderRiwayatTrx()">
+                        <select class="riwayat-filter-select" id="riwayatTrxType" onchange="renderRiwayatTrx(true)">
                             <option value="">Semua Jenis</option>
                             <option value="income">Pemasukan</option>
                             <option value="expense">Pengeluaran</option>
                             <option value="transfer">Transfer</option>
                         </select>
-                        <select class="riwayat-filter-select" id="riwayatTrxKategori" onchange="renderRiwayatTrx()">
+                        <select class="riwayat-filter-select" id="riwayatTrxKategori" onchange="renderRiwayatTrx(true)">
                             <option value="">Semua Kategori</option>
                         </select>
-                        <input type="search" class="riwayat-search" id="riwayatTrxSearch" aria-label="Cari transaksi" placeholder="Cari transaksi…" oninput="renderRiwayatTrx()">
+                        <input type="search" class="riwayat-search" id="riwayatTrxSearch" aria-label="Cari transaksi" placeholder="Cari transaksi…" oninput="renderRiwayatTrx(true)">
                     </div>
                     <div class="riwayat-count" id="riwayatTrxCount"></div>
+                    <div id="riwayatTrxSelection" class="riwayat-selection" hidden>
+                        <label class="riwayat-select-all"><input id="riwayatTrxSelectAll" type="checkbox" onchange="selectVisibleTrx(this.checked)"> Tandai semua hasil filter</label>
+                        <button id="riwayatTrxSelectHistory" type="button" class="riwayat-select-btn" onclick="selectAllHistoryTrx()">Pilih seluruh riwayat</button>
+                        <div class="riwayat-selection-summary"><span id="riwayatTrxSelectedCount" role="status" aria-live="polite">0 dipilih</span><button id="riwayatTrxDeleteSelected" type="button" class="riwayat-delete-selected" onclick="deleteSelectedTrx()" disabled>Hapus terpilih</button></div>
+                    </div>
                 </div>
                 <div class="riwayat-modal-body">
                     <div class="click-hint" style="padding:0.5rem 1rem 0;">Pilih data untuk mengedit atau menghapus</div>
@@ -6134,6 +6140,111 @@
 
         let _riwayatTrxScrollPos  = 0;
         let _riwayatAsetScrollPos = 0;
+        let trxSelectionMode = false;
+        let deletingSelectedTrx = false;
+        let trxVisibleIds = [];
+        const selectedTrxIds = new Set();
+
+        function toggleTrxSelection() {
+            if(deletingSelectedTrx) return;
+            trxSelectionMode = !trxSelectionMode;
+            selectedTrxIds.clear();
+            closeRiwayatActionSheet('trx');
+            renderRiwayatTrx();
+        }
+        function updateTrxSelectionUI() {
+            const available = transactions.filter(t => t.type !== 'loan');
+            const validIds = new Set(available.map(t => t.id));
+            for(const id of selectedTrxIds) if(!validIds.has(id)) selectedTrxIds.delete(id);
+            document.getElementById('riwayatTrxSelection').hidden = !trxSelectionMode;
+            const hint = document.querySelector('#riwayatTrxOverlay .click-hint');
+            if(hint) hint.textContent = trxSelectionMode ? 'Tandai transaksi yang ingin dihapus.' : 'Pilih data untuk mengedit atau menghapus';
+            const button = document.getElementById('riwayatTrxSelectBtn');
+            button.textContent = trxSelectionMode ? 'Batal' : 'Pilih';
+            button.setAttribute('aria-pressed',String(trxSelectionMode));
+            button.disabled = deletingSelectedTrx || !available.length;
+            const all = document.getElementById('riwayatTrxSelectAll');
+            const visibleCount = trxVisibleIds.filter(id => selectedTrxIds.has(id)).length;
+            all.checked = !!trxVisibleIds.length && visibleCount === trxVisibleIds.length;
+            all.indeterminate = visibleCount > 0 && visibleCount < trxVisibleIds.length;
+            all.disabled = deletingSelectedTrx || !trxVisibleIds.length;
+            const history = document.getElementById('riwayatTrxSelectHistory');
+            history.textContent = `Pilih seluruh riwayat (${available.length})`;
+            history.disabled = deletingSelectedTrx || !available.length;
+            const hiddenCount = [...selectedTrxIds].filter(id => !trxVisibleIds.includes(id)).length;
+            document.getElementById('riwayatTrxSelectedCount').textContent = `${selectedTrxIds.size} dipilih${hiddenCount ? ` · ${hiddenCount} di luar filter` : ''}`;
+            const remove = document.getElementById('riwayatTrxDeleteSelected');
+            remove.disabled = deletingSelectedTrx || !selectedTrxIds.size;
+            remove.textContent = deletingSelectedTrx ? 'Menghapus…' : `Hapus terpilih (${selectedTrxIds.size})`;
+            document.querySelectorAll('#riwayatTrxList input[data-transaction-id]').forEach(input => {
+                input.checked = selectedTrxIds.has(input.dataset.transactionId);
+                input.disabled = deletingSelectedTrx;
+                input.closest('li').classList.toggle('is-selected',input.checked);
+            });
+        }
+        function toggleSelectedTrx(id) {
+            if(deletingSelectedTrx) return;
+            if(selectedTrxIds.has(id)) selectedTrxIds.delete(id); else selectedTrxIds.add(id);
+            updateTrxSelectionUI();
+        }
+        function selectVisibleTrx(checked) {
+            if(deletingSelectedTrx) return;
+            selectedTrxIds.clear();
+            if(checked) trxVisibleIds.forEach(id => selectedTrxIds.add(id));
+            updateTrxSelectionUI();
+        }
+        function selectAllHistoryTrx() {
+            if(deletingSelectedTrx) return;
+            selectedTrxIds.clear();
+            transactions.filter(t => t.type !== 'loan').forEach(t => selectedTrxIds.add(t.id));
+            updateTrxSelectionUI();
+        }
+        async function deleteTrxSelection(ids, profileId) {
+            const collection = db.collection(DB_COLLECTION).doc(profileId).collection('transactions');
+            const deleted = [];
+            try {
+                for(let offset=0; offset<ids.length; offset+=200) {
+                    if(currentProfileId !== profileId) throw new Error('Akun berubah. Penghapusan dihentikan.');
+                    const refs = ids.slice(offset,offset+200).map(id => collection.doc(id));
+                    const committed = await db.runTransaction(async tx => {
+                        const snapshots = await Promise.all(refs.map(ref => tx.get(ref)));
+                        if(currentProfileId !== profileId) throw new Error('Akun berubah. Penghapusan dihentikan.');
+                        if(snapshots.some(doc => doc.exists && doc.data().type === 'loan')) throw new Error('Ada catatan utang-piutang. Hapus melalui halaman Utang Piutang.');
+                        const removed = [];
+                        snapshots.forEach((doc,index) => {if(doc.exists) {tx.delete(refs[index]);removed.push(refs[index].id);}});
+                        return removed;
+                    });
+                    deleted.push(...committed);
+                }
+                return {deleted,error:null};
+            } catch(error) {return {deleted,error};}
+        }
+        function deleteSelectedTrx() {
+            if(deletingSelectedTrx || !selectedTrxIds.size) return;
+            if(!transactionDataConfirmed) return showToast('Tunggu hingga riwayat selesai tersinkron sebelum menghapus.');
+            const ids = [...selectedTrxIds], profileId = currentProfileId;
+            const outside = ids.filter(id => !trxVisibleIds.includes(id)).length;
+            requireConfirm(`Hapus permanen ${ids.length} transaksi terpilih?${outside ? ` Termasuk ${outside} transaksi di luar filter/periode yang tampil.` : ''}\n\nSaldo akan dihitung ulang. Penghapusan ini tidak dapat di-Undo. Catatan aset dan utang-piutang tetap tersimpan.`, async () => {
+                if(deletingSelectedTrx || currentProfileId !== profileId) return;
+                deletingSelectedTrx = true;
+                updateTrxSelectionUI();
+                try {
+                    const result = await deleteTrxSelection(ids,profileId);
+                    if(currentProfileId !== profileId) {selectedTrxIds.clear();trxSelectionMode=false;return;}
+                    const removed = new Set(result.deleted);
+                    transactions = transactions.filter(t => !removed.has(t.id));
+                    result.deleted.forEach(id => selectedTrxIds.delete(id));
+                    undoStack = undoStack.filter(entry => entry.collection !== 'transactions' || !removed.has(entry.id));
+                    updateUndoButtons();
+                    if(result.error) showToast(`${result.deleted.length} transaksi dihapus. ${result.error.message} Periksa sisa pilihan lalu coba lagi.`);
+                    else {selectedTrxIds.clear();trxSelectionMode=false;showToast(`${result.deleted.length} transaksi berhasil dihapus.`);}
+                    updateUI();
+                } finally {
+                    deletingSelectedTrx = false;
+                    if(currentProfileId === profileId) renderRiwayatTrx();
+                }
+            });
+        }
 
         function openRiwayatModal(type) {
             updateUndoButtons();
@@ -6164,6 +6275,9 @@
 
         function closeRiwayatModal(type) {
             if(type === 'trx') {
+                if(deletingSelectedTrx) return showToast('Tunggu hingga penghapusan selesai.');
+                trxSelectionMode = false;
+                selectedTrxIds.clear();
                 const overlay = document.getElementById('riwayatTrxOverlay');
                 const body = overlay?.querySelector('.riwayat-modal-body');
                 if(body) _riwayatTrxScrollPos = body.scrollTop; // simpan posisi scroll
@@ -6176,7 +6290,8 @@
             }
         }
 
-        function renderRiwayatTrx() {
+        function renderRiwayatTrx(resetSelection = false) {
+            if(resetSelection && !deletingSelectedTrx) selectedTrxIds.clear();
             const typeFilter  = document.getElementById('riwayatTrxType')?.value || '';
             const catFilter   = document.getElementById('riwayatTrxKategori')?.value || '';
             const searchQuery = (document.getElementById('riwayatTrxSearch')?.value || '').toLowerCase().trim();
@@ -6194,6 +6309,8 @@
             );
 
             // Hitung total nominal filtered
+            trxVisibleIds = filtered.map(t => t.id);
+            updateTrxSelectionUI();
             const totalNominal = filtered.reduce((a,t) => {
                 if(t.type === 'income') return a + t.amount;
                 if(t.type === 'expense') return a - t.amount;
@@ -6216,19 +6333,41 @@
                 return;
             }
 
-            listEl.innerHTML = filtered.map(t => {
-                const isTransfer = t.type === 'transfer';
-                const sign  = t.type === 'income' ? '+' : t.type === 'expense' ? '-' : '⇄';
-                const color = t.type === 'income' ? 'income-text' : t.type === 'expense' ? 'expense-text' : 'transfer-text';
-                const wallet = isTransfer ? `${t.wallet||'Tunai'} → ${t.walletTo||'?'}` : (t.wallet||'Tunai');
-                return `<li class="transaction-item" onclick="openRiwayatActionSheet('trx','${t.id}','${(t.category||'-').replace(/'/g,"\\'")}')">
-                    <div class="transaction-info">
-                        <h4>${t.category||'-'}</h4>
-                        <p>${displayDateDDMMYYYY(t.date)} <span class="wallet-badge">${wallet}</span>${t.note ? `<br><i>${t.note}</i>` : ''}</p>
-                    </div>
-                    <div class="transaction-amount ${color}">${sign} ${formatRupiah(t.amount)}</div>
-                </li>`;
-            }).join('');
+            listEl.replaceChildren();
+            filtered.forEach(t => {
+                const row = document.createElement('li');
+                row.className = 'transaction-item';
+                const open = () => trxSelectionMode ? toggleSelectedTrx(t.id) : openRiwayatActionSheet('trx',t.id,t.category || '-');
+                row.addEventListener('click',open);
+                if(trxSelectionMode) {
+                    const checkbox = document.createElement('input');
+                    checkbox.type = 'checkbox';
+                    checkbox.dataset.transactionId = t.id;
+                    checkbox.setAttribute('aria-label',`Pilih ${t.category || 'transaksi'} ${formatRupiah(t.amount)} tanggal ${displayDateDDMMYYYY(t.date)}`);
+                    checkbox.addEventListener('click',event => event.stopPropagation());
+                    checkbox.addEventListener('change',() => toggleSelectedTrx(t.id));
+                    row.append(checkbox);
+                } else {
+                    row.tabIndex = 0;
+                    row.setAttribute('role','button');
+                    row.addEventListener('keydown',event => {
+                        if(event.key === 'Enter' || event.key === ' ') {event.preventDefault();open();}
+                    });
+                }
+                const info = document.createElement('div'); info.className = 'transaction-info';
+                const heading = document.createElement('h4'); heading.textContent = t.category || '-';
+                const detail = document.createElement('p'); detail.append(document.createTextNode(displayDateDDMMYYYY(t.date)+' '));
+                const wallet = document.createElement('span'); wallet.className = 'wallet-badge';
+                wallet.textContent = t.type === 'transfer' ? `${t.wallet || 'Tunai'} → ${t.walletTo || '?'}` : (t.wallet || 'Tunai');
+                detail.append(wallet);
+                if(t.note) {const note = document.createElement('i');note.textContent = t.note;detail.append(document.createElement('br'),note);}
+                info.append(heading,detail);
+                const amount = document.createElement('div');
+                amount.className = 'transaction-amount '+(t.type === 'income' ? 'income-text' : t.type === 'expense' ? 'expense-text' : 'transfer-text');
+                amount.textContent = `${t.type === 'income' ? '+' : t.type === 'expense' ? '-' : '⇄'} ${formatRupiah(t.amount)}`;
+                row.append(info,amount);listEl.append(row);
+            });
+            updateTrxSelectionUI();
         }
 
         function renderRiwayatAset() {
