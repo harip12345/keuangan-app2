@@ -1,7 +1,7 @@
 // Webhook bot Telegram — menerima pesan masuk, mengikat chat ke profil, mencatat transaksi
 // (teks bebas / foto nota), dan membalas konfirmasi otomatis.
 import { getDb, BOT_COLLECTION, FieldValue } from './lib/firebaseAdmin.js';
-import { getBindingByChat, getBindingByProfile, setBinding, removeBinding, getPending, deletePending } from './lib/bindings.js';
+import { getBindingByChat, removeBinding, redeemPendingBinding } from './lib/bindings.js';
 import { extractNota } from './lib/scanNota.js';
 import { webhookSecret } from './lib/_telegramWebhook.js';
 import { parseSummaryRequest, summarizePeriod, periodSummaryText, jakartaToday } from './lib/_telegramSummary.js';
@@ -297,21 +297,15 @@ async function handleBind(chatId, code, nameFromChat) {
   if (!code) {
     return sendMessage(chatId, 'Masukkan kode: <code>link 123456</code>\nKode bisa dibuat dari app: Pengaturan → Hubungkan Bot.');
   }
-  const pending = await getPending(code);
-  if (!pending) {
+  const result = await redeemPendingBinding(code, chatId, nameFromChat || 'User');
+  if (result.status === 'missing') {
     return sendMessage(chatId, '❌ Kode tidak ditemukan. Pastikan kode 6 digit benar dan belum kedaluwarsa (berlaku 10 menit).');
   }
-  if (Date.now() > pending.expiresAt) {
-    await deletePending(code);
+  if (result.status === 'expired') {
     return sendMessage(chatId, '⏰ Kode sudah kedaluwarsa. Buat kode baru dari app.');
   }
-  const existing = await getBindingByProfile(pending.profileId);
-  if (existing && String(existing.chatId) !== String(chatId)) {
-    return sendMessage(chatId, '❌ Profil ini sudah terikat ke chat lain. Putuskan dulu dari app (Pengaturan → Putuskan Koneksi).');
-  }
-  await setBinding(pending.profileId, chatId, pending.name || nameFromChat || 'User');
-  await deletePending(code);
-  return sendMessage(chatId, `✅ <b>Terhubung!</b>\nChat ini sekarang terikat ke profil <b>${escapeHtml(pending.name || 'User')}</b>.\n\nMulai catat, contoh: <code>makan 50000</code>\nBalas <code>help</code> untuk bantuan.`);
+  const notice = result.switched ? '\nTautan akun sebelumnya sudah dilepas otomatis. Transaksi berikutnya masuk ke akun baru; data lama tetap di akun sebelumnya.' : '';
+  return sendMessage(chatId, `✅ <b>${result.switched ? 'Akun berhasil dialihkan!' : 'Terhubung!'}</b>\nChat ini sekarang terikat ke profil <b>${escapeHtml(result.binding.name)}</b>.${notice}\n\nMulai catat, contoh: <code>makan 50000</code>\nBalas <code>help</code> untuk bantuan.`);
 }
 
 async function handleTransaction(chatId, text, binding) {
