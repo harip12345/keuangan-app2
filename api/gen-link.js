@@ -5,7 +5,7 @@
 import { getAuth } from 'firebase-admin/auth';
 import { getDb } from './lib/firebaseAdmin.js';
 import { createPending, getBindingByProfile, removeBindingByProfile } from './lib/bindings.js';
-import { ensureWebhook } from './lib/_telegramWebhook.js';
+import { ensureWebhook, getWebhookStatus } from './lib/_telegramWebhook.js';
 
 async function tgGetMe() {
   const token = process.env.TELEGRAM_BOT_TOKEN;
@@ -42,7 +42,7 @@ export default async function handler(req, res) {
     }
 
     if (action === 'status') {
-      const [binding, webhook] = await Promise.all([getBindingByProfile(profileId), ensureWebhook()]);
+      const [binding, webhook] = await Promise.all([getBindingByProfile(profileId), getWebhookStatus()]);
       let username = null;
       if (binding) {
         try { username = (await tgGetMe()).username || null; }
@@ -82,6 +82,11 @@ export default async function handler(req, res) {
 
     return res.status(400).json({ error: 'action tidak dikenal' });
   } catch (err) {
+    if(err.status === 429) {
+      const retryAfter = Math.max(1,err.retryAfter || 1);
+      res.setHeader('Retry-After',String(retryAfter));
+      return res.status(429).json({error:`Telegram membatasi permintaan sementara. Coba lagi dalam ${retryAfter} detik.`,retryAfter});
+    }
     if (err.code === 'auth/argument-error') return res.status(401).json({ error: 'idToken tidak valid' });
     console.error('gen-link error:', err);
     return res.status(500).json({ error: err.message || 'Internal server error' });

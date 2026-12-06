@@ -2768,11 +2768,12 @@
                 if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
                 const webhookNote = data.webhook && data.webhook.lastError
                     ? ` · Telegram: ${_escHtmlBot(data.webhook.lastError)}` : '';
+                const webhookLabel = data.webhook?.ready ? 'webhook terdaftar' : data.webhook?.checked ? 'webhook belum terdaftar' : 'status webhook belum terverifikasi';
                 if (data.bound) {
-                    line.innerHTML = `Status: <span style="color:var(--income);">Terhubung ke profil <b>${_escHtmlBot(data.name)}</b> · webhook terdaftar</span>${webhookNote}`;
+                    line.innerHTML = `Status: <span style="color:var(--income);">Terhubung ke profil <b>${_escHtmlBot(data.name)}</b></span> · ${webhookLabel}${webhookNote}`;
                     if (unlinkBtn) unlinkBtn.style.display = 'block';
                 } else {
-                    line.innerHTML = `Status: <span style="color:var(--text-muted);">Webhook terdaftar · chat belum terhubung</span>${webhookNote}`;
+                    line.innerHTML = `Status: <span style="color:var(--text-muted);">Chat belum terhubung · ${webhookLabel}</span>${webhookNote}`;
                     if (unlinkBtn) unlinkBtn.style.display = 'none';
                 }
             } catch (e) {
